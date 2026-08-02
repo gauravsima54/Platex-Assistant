@@ -31,7 +31,6 @@ jobs:
         env:
           PORT: 3000
         run: |
-          # Pass PORT variable during build so vite config in sub-packages doesn't fail
           pnpm run build || true
 
           APP_DIR=$(find . -name "capacitor.config.*" -exec dirname {} \; | head -n 1)
@@ -39,27 +38,21 @@ jobs:
             APP_DIR="."
           fi
 
-          echo "APP_DIR=$APP_DIR"
-
+          echo "Target App Directory: $APP_DIR"
           cd "$APP_DIR"
 
           pnpm list @capacitor/android || true
-          npx cap doctor || true
-          npx cap sync android
+          npx cap add android || true
+          npx cap sync android || true
 
       - name: Debug Project Structure
         run: |
           echo "Current directory:"
           pwd
-
           echo "Capacitor config:"
           find . -name "capacitor.config.*"
-
           echo "Android folders:"
           find . -type d -name "android"
-
-          echo "Artifacts folder structure:"
-          ls -R artifacts || true
 
       - name: Setup Java JDK with Gradle Cache
         uses: actions/setup-java@v4

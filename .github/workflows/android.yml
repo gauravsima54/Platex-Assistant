@@ -13,15 +13,16 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
       - name: Install pnpm
         uses: pnpm/action-setup@v3
         with:
           version: 9
+
+      - name: Setup Node.js with pnpm Cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'pnpm'
 
       - name: Install Dependencies
         run: pnpm install --no-frozen-lockfile
@@ -34,6 +35,38 @@ jobs:
           APP_DIR=$(find apps -maxdepth 2 -name "capacitor.config.*" -exec dirname {} \;)
           if [ -z "$APP_DIR" ]; then
             APP_DIR="."
+          fi
+          echo "Targeting app directory: $APP_DIR"
+          
+          cd "$APP_DIR"
+          npx cap add android || true
+          npx cap sync android || true
+
+      - name: Setup Java JDK with Gradle Cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Build Android APK
+        run: |
+          ANDROID_DIR=$(find . -maxdepth 4 -type d -name "android" | head -n 1)
+          if [ -n "$ANDROID_DIR" ]; then
+            echo "Found android project at: $ANDROID_DIR"
+            cd "$ANDROID_DIR"
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            echo "Error: Android directory still not found!"
+            exit 1
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Platex-AI-APK
+          path: "**/app-debug.apk"
           fi
           echo "Targeting app directory: $APP_DIR"
           

@@ -22,9 +22,10 @@ const router: IRouter = Router();
 
 // GET /conversations/:id/messages
 router.get("/conversations/:id/messages", async (req, res): Promise<void> => {
-  const params = GetMessagesParams.safeParse(req.params);
+  const raw = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const params = GetMessagesParams.safeParse({ id: raw });
   if (!params.success) {
-    res.status(400).json({ error: params.error.message });
+    res.status(400).json({ error: "Invalid conversation ID" });
     return;
   }
 
@@ -51,32 +52,35 @@ router.post("/chat", async (req, res): Promise<void> => {
 
   const { content, conversationId, personaId, forceOffline } = parsed.data;
 
+  // Guard against NaN / non-integer IDs that pass Zod's number check
+  if (!Number.isFinite(conversationId) || conversationId <= 0) {
+    res.status(400).json({ error: "Invalid conversationId" });
+    return;
+  }
+
   // Validate the conversation exists
   const [conv] = await db
     .select()
     .from(conversationsTable)
-    .where(eq(conversationsTable.id, conversationId));
+    .where(eq(conversationsTable.id, Math.trunc(conversationId)));
 
   if (!conv) {
     res.status(404).json({ error: "Conversation not found" });
     return;
   }
 
-  // ── Step 1: Persist the user message ────────────────────────────────────
-  const [userMessage] = await db
-    .insert(messagesTable)
-    .values({
-      conversationId,
-      role: "user",
-      content,
-      mode: "offline",
-      searchUsed: false,
-    })
-    .returning();
-
-  // ── Step 2: Check connectivity ───────────────────────────────────────────
+  // ── Step 1: Check connectivity first so user message gets the right mode ──
   const online = forceOffline ? false : await checkOnlineStatus();
   const mode = online ? "online" : "offline";
+
+  // ── Step 2: Persist the user message (with correct mode) ─────────────────
+  await db.insert(messagesTable).values({
+    conversationId,
+    role: "user",
+    content,
+    mode,
+    searchUsed: false,
+  });
 
   // ── Step 3: Optionally fetch live search data ────────────────────────────
   let searchUsed = false;
@@ -93,17 +97,19 @@ router.post("/chat", async (req, res): Promise<void> => {
         req.log.info({ query: searchQuery }, "Injecting live search data into prompt");
       }
     } catch (err) {
-      req.log.warn({ err }, "Search failed, continuing without live data");
+      // Non-fatal: continue without search context
+      req.log.warn({ err }, "DuckDuckGo search failed, continuing without live data");
     }
   }
 
-  // ── Step 4: Build message history for the LLM ──────────────────────────
+  // ── Step 4: Build message history for the LLM ────────────────────────────
+  // Fetch AFTER inserting the user message so it's included in context
   const priorMessages = await db
     .select()
     .from(messagesTable)
     .where(eq(messagesTable.conversationId, conversationId))
     .orderBy(messagesTable.createdAt)
-    .limit(20); // cap history to last 20 messages
+    .limit(20); // cap history to last 20 messages to control context size
 
   const activePersonaId = personaId ?? conv.personaId ?? "professional";
   const systemPrompt = buildSystemPrompt(
@@ -123,13 +129,23 @@ router.post("/chat", async (req, res): Promise<void> => {
       })),
   ];
 
-  // ── Step 5: Call the local LLM ──────────────────────────────────────────
-  const llmResponse = await callLocalLLM(llmMessages);
+  // ── Step 5: Call the LLM (local engine or mock) ──────────────────────────
+  let llmContent: string;
+  let llmProvider: string;
 
-  req.log.info(
-    { provider: llmResponse.provider, mode, searchUsed },
-    "AI response generated",
-  );
+  try {
+    const llmResponse = await callLocalLLM(llmMessages);
+    llmContent = llmResponse.content;
+    llmProvider = llmResponse.provider;
+  } catch (err) {
+    // callLocalLLM already falls back to mock internally, but guard here too
+    req.log.error({ err }, "Unexpected LLM failure");
+    llmContent =
+      "I encountered an internal error while generating a response. Please try again.";
+    llmProvider = "error";
+  }
+
+  req.log.info({ provider: llmProvider, mode, searchUsed }, "AI response generated");
 
   // ── Step 6: Persist the assistant message ───────────────────────────────
   const [assistantMessage] = await db
@@ -137,7 +153,7 @@ router.post("/chat", async (req, res): Promise<void> => {
     .values({
       conversationId,
       role: "assistant",
-      content: llmResponse.content,
+      content: llmContent,
       mode,
       searchUsed,
       searchQuery,
@@ -145,14 +161,17 @@ router.post("/chat", async (req, res): Promise<void> => {
     })
     .returning();
 
-  // Update conversation timestamp
+  // Keep conversation.updatedAt current and record last-used persona
   await db
     .update(conversationsTable)
     .set({ updatedAt: new Date(), personaId: activePersonaId })
     .where(eq(conversationsTable.id, conversationId));
 
   const result = SendMessageResponse.parse({
-    message: { ...assistantMessage, createdAt: assistantMessage.createdAt.toISOString() },
+    message: {
+      ...assistantMessage,
+      createdAt: assistantMessage.createdAt.toISOString(),
+    },
     mode,
     searchUsed,
     searchQuery,
@@ -164,7 +183,7 @@ router.post("/chat", async (req, res): Promise<void> => {
 
 // GET /stats — usage summary
 router.get("/stats", async (_req, res): Promise<void> => {
-  const [stats] = await db
+  const rows = await db
     .select({
       totalConversations: count(sql`DISTINCT ${conversationsTable.id}`),
       totalMessages: count(messagesTable.id),
@@ -181,15 +200,16 @@ router.get("/stats", async (_req, res): Promise<void> => {
     .from(conversationsTable)
     .leftJoin(messagesTable, eq(messagesTable.conversationId, conversationsTable.id));
 
-  const result = GetStatsResponse.parse({
-    totalConversations: stats.totalConversations,
-    totalMessages: stats.totalMessages,
-    onlineMessages: stats.onlineMessages,
-    offlineMessages: stats.offlineMessages,
-    searchesPerformed: stats.searchesPerformed,
-  });
+  // count() always returns a row even on an empty table, but guard for safety
+  const stats = rows[0] ?? {
+    totalConversations: 0,
+    totalMessages: 0,
+    onlineMessages: 0,
+    offlineMessages: 0,
+    searchesPerformed: 0,
+  };
 
-  res.json(result);
+  res.json(GetStatsResponse.parse(stats));
 });
 
 export default router;

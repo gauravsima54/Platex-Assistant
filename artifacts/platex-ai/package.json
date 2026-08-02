@@ -7,7 +7,11 @@
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:cap": "vite build --config vite.cap.config.ts",
+    "cap:sync": "npx cap sync android",
+    "cap:open:android": "npx cap open android",
+    "cap:run:android": "npx cap run android"
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -72,6 +76,9 @@
     "vaul": "^1.1.2",
     "vite": "catalog:",
     "wouter": "^3.3.5",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "@capacitor/core": "^8.5.0",
+    "@capacitor/cli": "^8.5.0",
+    "@capacitor/android": "^8.5.0"
   }
 }

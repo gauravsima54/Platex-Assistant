@@ -16,7 +16,10 @@ export default function Chat() {
   const activePersona = personas?.find(p => p.id === activePersonaId);
   
   const { data: conversation } = useGetConversation(conversationId!, {
-    query: { enabled: !!conversationId }
+    query: {
+      enabled: !!conversationId,
+      queryKey: getGetConversationQueryKey(conversationId!),
+    },
   });
 
   const createConv = useCreateConversation();

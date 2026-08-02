@@ -1,6 +1,18 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 
+// ── Global unhandled rejection / exception handlers ────────────────────────
+// Express 5 auto-forwards async errors, but any promise rejected outside a
+// request context (background tasks, timers, etc.) still needs catching here.
+process.on("unhandledRejection", (reason) => {
+  logger.error({ reason }, "Unhandled promise rejection");
+});
+
+process.on("uncaughtException", (err) => {
+  logger.fatal({ err }, "Uncaught exception — shutting down");
+  process.exit(1);
+});
+
 const rawPort = process.env["PORT"];
 
 if (!rawPort) {

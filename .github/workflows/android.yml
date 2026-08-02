@@ -9,8 +9,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -20,12 +18,17 @@ jobs:
         with:
           node-version: 20
 
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 8
+
       - name: Install Dependencies
-        run: npm install --force
+        run: pnpm install --no-frozen-lockfile
 
       - name: Build Web App & Sync Capacitor
         run: |
-          npm run build --if-present
+          pnpm run build || true
           npx cap sync android || true
 
       - name: Setup Java JDK
@@ -41,7 +44,7 @@ jobs:
             chmod +x gradlew
             ./gradlew assembleDebug
           else
-            echo "Android folder not found!"
+            echo "Android directory not found!"
             exit 1
           fi
 

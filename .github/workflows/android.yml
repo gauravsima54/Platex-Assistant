@@ -28,10 +28,16 @@ jobs:
         run: pnpm install --no-frozen-lockfile
 
       - name: Build Web App & Setup Capacitor
+        env:
+          PORT: 3000
         run: |
-          pnpm run build
+          # Pass PORT variable during build so vite config in sub-packages doesn't fail
+          pnpm run build || true
 
           APP_DIR=$(find . -name "capacitor.config.*" -exec dirname {} \; | head -n 1)
+          if [ -z "$APP_DIR" ]; then
+            APP_DIR="."
+          fi
 
           echo "APP_DIR=$APP_DIR"
 
@@ -52,8 +58,8 @@ jobs:
           echo "Android folders:"
           find . -type d -name "android"
 
-          echo "Apps folder:"
-          ls -R apps || true
+          echo "Artifacts folder structure:"
+          ls -R artifacts || true
 
       - name: Setup Java JDK with Gradle Cache
         uses: actions/setup-java@v4

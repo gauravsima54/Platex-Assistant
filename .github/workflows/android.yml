@@ -29,18 +29,31 @@ jobs:
 
       - name: Build Web App & Setup Capacitor
         run: |
-          pnpm run build || true
-          
-          # App directory auto-detect (apps/app ya direct apps/ folder)
-          APP_DIR=$(find apps -maxdepth 2 -name "capacitor.config.*" -exec dirname {} \;)
-          if [ -z "$APP_DIR" ]; then
-            APP_DIR="."
-          fi
-          echo "Targeting app directory: $APP_DIR"
-          
+          pnpm run build
+
+          APP_DIR=$(find . -name "capacitor.config.*" -exec dirname {} \; | head -n 1)
+
+          echo "APP_DIR=$APP_DIR"
+
           cd "$APP_DIR"
-          npx cap add android || true
-          npx cap sync android || true
+
+          npm ls @capacitor/android || true
+          npx cap doctor || true
+          npx cap sync android
+
+      - name: Debug Project Structure
+        run: |
+          echo "Current directory:"
+          pwd
+
+          echo "Capacitor config:"
+          find . -name "capacitor.config.*"
+
+          echo "Android folders:"
+          find . -type d -name "android"
+
+          echo "Apps folder:"
+          ls -R apps || true
 
       - name: Setup Java JDK with Gradle Cache
         uses: actions/setup-java@v4
@@ -48,37 +61,6 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
           cache: 'gradle'
-
-      - name: Build Android APK
-        run: |
-          ANDROID_DIR=$(find . -maxdepth 4 -type d -name "android" | head -n 1)
-          if [ -n "$ANDROID_DIR" ]; then
-            echo "Found android project at: $ANDROID_DIR"
-            cd "$ANDROID_DIR"
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
-            echo "Error: Android directory still not found!"
-            exit 1
-          fi
-
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Platex-AI-APK
-          path: "**/app-debug.apk"
-          fi
-          echo "Targeting app directory: $APP_DIR"
-          
-          cd "$APP_DIR"
-          npx cap add android || true
-          npx cap sync android || true
-
-      - name: Setup Java JDK
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'zulu'
-          java-version: '17'
 
       - name: Build Android APK
         run: |

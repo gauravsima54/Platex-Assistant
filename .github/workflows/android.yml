@@ -26,11 +26,11 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Build Web App & Add Android Platform
+      - name: Build App & Capacitor Sync
         run: |
           pnpm run build || true
-          npx cap add android || true
-          npx cap sync android || true
+          pnpm --filter ./apps/* exec cap add android || pnpm --filter . exec cap add android || true
+          pnpm --filter ./apps/* exec cap sync android || pnpm --filter . exec cap sync android || true
 
       - name: Setup Java JDK
         uses: actions/setup-java@v4
@@ -40,12 +40,19 @@ jobs:
 
       - name: Build Android APK
         run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          ANDROID_DIR=$(find . -maxdepth 4 -type d -name "android" | head -n 1)
+          if [ -n "$ANDROID_DIR" ]; then
+            echo "Found android project at: $ANDROID_DIR"
+            cd "$ANDROID_DIR"
+            chmod +x gradlew
+            ./gradlew assembleDebug
+          else
+            echo "Error: Android directory still not found!"
+            exit 1
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Platex-AI-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: "**/app-debug.apk"

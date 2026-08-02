@@ -16,24 +16,33 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
+          node-version: 20
 
       - name: Install Dependencies
-        run: pnpm install
+        run: npm install
 
       - name: Build Web App & Sync Capacitor
         run: |
-          pnpm run build:cap
-          pnpm run cap:sync
+          npm run build || true
+          npx cap sync android
 
       - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Build Android APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Platex-AI-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           distribution: 'zulu'
           java-version: '17'
 

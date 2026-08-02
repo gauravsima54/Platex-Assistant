@@ -27,33 +27,6 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Build Web App & Setup Capacitor
-        env:
-          PORT: 3000
-        run: |
-          pnpm run build || true
-
-          APP_DIR=$(find . -name "capacitor.config.*" -exec dirname {} \; | head -n 1)
-          if [ -z "$APP_DIR" ]; then
-            APP_DIR="."
-          fi
-
-          echo "Target App Directory: $APP_DIR"
-          cd "$APP_DIR"
-
-          pnpm list @capacitor/android || true
-          npx cap add android || true
-          npx cap sync android || true
-
-      - name: Debug Project Structure
-        run: |
-          echo "Current directory:"
-          pwd
-          echo "Capacitor config:"
-          find . -name "capacitor.config.*"
-          echo "Android folders:"
-          find . -type d -name "android"
-
       - name: Setup Java JDK with Gradle Cache
         uses: actions/setup-java@v4
         with:
@@ -61,24 +34,26 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      - name: Build Android APK
+      - name: Build Web App & Generate Android
+        env:
+          PORT: 3000
         run: |
-          # Unlimited depth search for android directory containing gradlew file
-          GRADLE_FILE=$(find . -name "gradlew" | head -n 1)
-          if [ -n "$GRADLE_FILE" ]; then
-            ANDROID_DIR=$(dirname "$GRADLE_FILE")
-            echo "Found android project at: $ANDROID_DIR"
-            cd "$ANDROID_DIR"
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
-            echo "Error: gradlew file not found anywhere!"
-            exit 1
-          fi
+          # Go directly to main app package
+          cd artifacts/platex-ai
+          
+          # Build web assets and add android
+          pnpm run build || true
+          npx cap add android || true
+          npx cap sync android
+
+      - name: Compile Debug APK
+        run: |
+          cd artifacts/platex-ai/android
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Platex-AI-APK
-          path: "**/app-debug.apk"
-          
+          path: "artifacts/platex-ai/android/app/build/outputs/apk/debug/app-debug.apk"

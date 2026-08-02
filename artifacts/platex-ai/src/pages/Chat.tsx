@@ -136,9 +136,20 @@ export default function Chat() {
             rows={1}
           />
           <button
-            onClick={handleSend}
+            // Use onPointerDown + preventDefault so the send fires immediately
+            // on mobile touch without the textarea losing focus first, which
+            // would cause the click to land on a blurred / reset state.
+            onPointerDown={(e) => {
+              e.preventDefault();
+              handleSend();
+            }}
+            // Keep onClick as keyboard / mouse fallback
+            onClick={(e) => {
+              // Only handle if not already handled by pointer (pointer fires first)
+              if (e.detail === 0) handleSend(); // detail===0 means keyboard-triggered
+            }}
             disabled={!input.trim() || sendMsg.isPending || createConv.isPending}
-            className="shrink-0 w-10 h-10 rounded-full bg-white text-black flex items-center justify-center disabled:opacity-30 disabled:bg-[#333] disabled:text-[#888] transition-all"
+            className="shrink-0 w-10 h-10 rounded-full bg-white text-black flex items-center justify-center disabled:opacity-30 disabled:bg-[#333] disabled:text-[#888] transition-all active:scale-95"
           >
             <ArrowUp size={20} strokeWidth={3} />
           </button>

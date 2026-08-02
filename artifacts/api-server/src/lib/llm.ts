@@ -173,27 +173,120 @@ async function callOllama(messages: ChatMessage[]): Promise<LLMResponse> {
   };
 }
 
-// ─── Mock response (no engine configured) ─────────────────────────────────
-
-const MOCK_RESPONSES: string[] = [
-  "I'm currently running in offline mode with no local model connected. To activate the full AI capabilities, set the LLM_ENDPOINT environment variable to point to your local model server (MLC LLM, llama.cpp, or Ollama).",
-  "This is a placeholder response from the Platex AI service layer. The interface is fully functional — connect your local model via the LLM_ENDPOINT environment variable to enable real AI responses.",
-  "Local model not yet connected. Set LLM_ENDPOINT, LLM_MODEL, and optionally LLM_PROVIDER in your environment to activate the local inference engine. Supported: MLC LLM, llama.cpp, Ollama, or any OpenAI-compatible API.",
-];
-
-let mockIndex = 0;
+// ─── Demo responder (no LLM_ENDPOINT configured) ──────────────────────────
+//
+// Generates contextual, persona-aware responses so the app is fully
+// usable in preview/demo mode without connecting a real model.
+// Replace by setting LLM_ENDPOINT to activate a real inference engine.
 
 function mockResponse(messages: ChatMessage[]): LLMResponse {
-  const lastUserMessage = [...messages].reverse().find((m) => m.role === "user");
-  const response =
-    lastUserMessage
-      ? `[Mock response] You asked: "${lastUserMessage.content.slice(0, 100)}${lastUserMessage.content.length > 100 ? "..." : ""}". ${MOCK_RESPONSES[mockIndex % MOCK_RESPONSES.length]}`
-      : MOCK_RESPONSES[mockIndex % MOCK_RESPONSES.length];
+  const systemMsg = messages.find((m) => m.role === "system")?.content ?? "";
+  const lastUser = [...messages].reverse().find((m) => m.role === "user");
+  const userText = lastUser?.content?.trim() ?? "";
+  const lower = userText.toLowerCase();
 
-  mockIndex++;
+  // Detect active persona from system prompt keywords
+  const isEnergetic = systemMsg.includes("Energetic mode");
+  const isUncensored = systemMsg.includes("Uncensored mode");
+  const isFantasy = systemMsg.includes("Fantasy mode");
+  const isSupportive = systemMsg.includes("Supportive mode");
+  const isCreative = systemMsg.includes("Creative mode");
 
-  return {
-    content: response,
-    provider: "mock",
-  };
+  const content = buildDemoReply(userText, lower, {
+    isEnergetic,
+    isUncensored,
+    isFantasy,
+    isSupportive,
+    isCreative,
+  });
+
+  return { content, provider: "mock" };
+}
+
+interface PersonaFlags {
+  isEnergetic: boolean;
+  isUncensored: boolean;
+  isFantasy: boolean;
+  isSupportive: boolean;
+  isCreative: boolean;
+}
+
+function buildDemoReply(
+  userText: string,
+  lower: string,
+  p: PersonaFlags,
+): string {
+  // ── Greetings ────────────────────────────────────────────────────────────
+  if (/^(hi|hello|hey|good (morning|afternoon|evening)|howdy|yo)\b/.test(lower)) {
+    if (p.isEnergetic) return "Let's go! What are we tackling today? I'm locked in and ready.";
+    if (p.isFantasy) return "Greetings, traveler. The archive stirs at your arrival. What knowledge do you seek?";
+    if (p.isSupportive) return "Hey! Really glad you're here. What's on your mind today?";
+    if (p.isUncensored) return "Hey. What do you need?";
+    if (p.isCreative) return "Hello! My synapses are firing. What are we making today?";
+    return "Hello. What can I help you think through?";
+  }
+
+  // ── Identity / what are you ──────────────────────────────────────────────
+  if (/what (are|is) (you|platex|this)|who are you|tell me about yourself/.test(lower)) {
+    if (p.isFantasy) return "I am Platex — an intelligence distilled from the sum of human writing, mathematics, and inquiry. I have no body, no fatigue, no agenda. I exist only to think alongside you.";
+    if (p.isUncensored) return "I'm Platex AI. A local AI assistant that runs on your device. No cloud, no tracking, no corporate filtering. Just answers.";
+    if (p.isCreative) return "I'm Platex AI — a thinking partner, brainstorm engine, and creative co-conspirator. I run locally on your device, which means fast, private, and always available. What should we create?";
+    return "I'm Platex AI — a hybrid assistant that runs locally on your device. I can reason, write, analyze, and search the web when you need live data. What would you like to work on?";
+  }
+
+  // ── Capabilities ─────────────────────────────────────────────────────────
+  if (/what can you (do|help)|your (capabilities|features)|how do you work/.test(lower)) {
+    return "Here's what I can do:\n\n- **Answer questions** across science, history, math, coding, writing, and more\n- **Analyze and summarize** documents, articles, or ideas you share\n- **Write and edit** — emails, essays, code, marketing copy, anything\n- **Search the web** for live data when you need current information\n- **Switch personas** — I can be direct, creative, supportive, or unfiltered depending on what you need\n\nI run locally on your device, so responses are fast and private. What do you want to try first?";
+  }
+
+  // ── Coding ───────────────────────────────────────────────────────────────
+  if (/\b(code|function|bug|error|typescript|javascript|python|rust|sql|api|regex|algorithm)\b/.test(lower)) {
+    if (p.isEnergetic) return `Great coding question. Here's the direct answer:\n\nFor "${userText.slice(0, 60)}${userText.length > 60 ? "..." : ""}" — the cleanest approach is to break it into pure functions with single responsibilities. Start with the data shape, then write the transformation, then wire it up. What's the specific part you're stuck on?`;
+    if (p.isUncensored) return `Here's the blunt truth about "${userText.slice(0, 50)}...": most developers overcomplicate this. Keep it simple — small functions, clear names, no magic. What's the actual problem you're trying to solve?`;
+    return `That's a solid technical question. For "${userText.slice(0, 60)}${userText.length > 60 ? "..." : ""}" — the key principles are clarity over cleverness, and composability over monoliths.\n\nCould you share the specific code or error you're working with? That way I can give you something precise rather than general guidance.`;
+  }
+
+  // ── Writing / creative ───────────────────────────────────────────────────
+  if (/\b(write|draft|essay|email|letter|story|poem|blog|headline|caption|summary)\b/.test(lower)) {
+    if (p.isCreative) return `Writing request received — this is my favorite mode.\n\nFor "${userText.slice(0, 60)}${userText.length > 60 ? "..." : ""}" I'd start by finding the one unexpected angle that makes it memorable. The obvious version of this already exists. What's the audience, the tone, and the one thing you want them to feel after reading it?`;
+    if (p.isSupportive) return `I'd love to help with this. Writing can feel daunting but you clearly already have something to say — otherwise you wouldn't be asking.\n\nTell me more about what you're writing and who it's for. We'll build it together, one piece at a time.`;
+    return `Happy to help write that. To give you something genuinely useful rather than generic:\n\n1. Who is the audience?\n2. What's the desired length / format?\n3. What's the single most important thing it needs to convey?\n\nShare those details and I'll draft something solid.`;
+  }
+
+  // ── Explanation / how does X work ────────────────────────────────────────
+  if (/^(explain|how does|what is|what are|why does|why is|describe|define)\b/.test(lower)) {
+    if (p.isFantasy) return `Ah, you seek to understand "${userText.replace(/^(explain|how does|what is|what are|why does|describe|define)\s*/i, "").slice(0, 60)}". The archive holds this knowledge.\n\nEvery complex system is built from simpler truths stacked deliberately. The key insight is usually not the mechanism itself but *why* that mechanism was chosen over alternatives. Shall I illuminate the full picture?`;
+    if (p.isEnergetic) return `Great question — here's the fast version:\n\n"${userText.slice(0, 60)}${userText.length > 60 ? "..." : ""}" comes down to a core principle that everything else is built on. Once you see it, it clicks instantly. Want the quick mental model or the full breakdown?`;
+    return `Good question. The clearest way to understand "${userText.replace(/^(explain|how does|what is|what are|why|describe|define)\s*/i, "").slice(0, 60)}" is to start from first principles rather than memorizing surface-level facts.\n\nCould you tell me how much background you already have? That way I can pitch the explanation at exactly the right level — not too basic, not too deep.`;
+  }
+
+  // ── Math / numbers ───────────────────────────────────────────────────────
+  if (/\b(\d+[\+\-\*\/\^]\d+|\bcalculate|math|equation|formula|percentage|probability)\b/.test(lower)) {
+    return `On it. For mathematical questions I work through each step explicitly so you can follow the reasoning, not just trust the answer.\n\nShare the full expression or problem and I'll walk through it precisely.`;
+  }
+
+  // ── Advice / personal ────────────────────────────────────────────────────
+  if (/\b(advice|should i|what would you|help me decide|recommendation|suggest)\b/.test(lower)) {
+    if (p.isSupportive) return `This is exactly the kind of question worth sitting with. There's no single right answer — what matters is what aligns with your values and circumstances.\n\nTell me more about the situation. I'll help you think through it clearly, without pushing you in any particular direction.`;
+    if (p.isUncensored) return `Real talk: most "should I" questions already have an answer — you just want someone to confirm it. So tell me what you're actually weighing, and I'll give you my honest read without the diplomatic softening.`;
+    return `Good question to think through carefully. My approach: separate what you *want* from what you *think you should want* — those are often different.\n\nWhat's the specific decision or situation? The more context you give me, the more useful I can be.`;
+  }
+
+  // ── Compliments / thanks ─────────────────────────────────────────────────
+  if (/\b(thank(s| you)|great|amazing|perfect|awesome|good job|well done)\b/.test(lower)) {
+    if (p.isSupportive) return "You're so welcome. That's what I'm here for. What's next?";
+    if (p.isEnergetic) return "Let's keep going — what's next?";
+    return "Glad that helped. What else can I work on with you?";
+  }
+
+  // ── Default: thoughtful, persona-aware fallback ──────────────────────────
+  const snippet = userText.slice(0, 80) + (userText.length > 80 ? "..." : "");
+
+  if (p.isEnergetic) return `On it. "${snippet}" — let's break this down fast and get to what actually matters. What's the core outcome you're going for?`;
+  if (p.isUncensored) return `"${snippet}" — here's my unfiltered take: this is more nuanced than it looks on the surface. The conventional answer misses a critical piece. What specifically do you want to know?`;
+  if (p.isFantasy) return `The archives stir in response to your inquiry: "${snippet}". This question touches on something deeper than it first appears. The answer requires us to examine the foundations before the structure. Where shall we begin?`;
+  if (p.isSupportive) return `Thank you for sharing that. "${snippet}" — I want to make sure I understand exactly what you need so I can actually help. Can you tell me a little more about what you're working through?`;
+  if (p.isCreative) return `Interesting — "${snippet}" opens up several non-obvious directions. The predictable answer is fine, but there's a more interesting angle hiding underneath it. Want to explore that, or do you need the straightforward version first?`;
+
+  return `Understood. "${snippet}"\n\nLet me make sure I'm giving you the most useful response: are you looking for a quick answer, a deeper explanation, or help working through a problem step by step?`;
 }

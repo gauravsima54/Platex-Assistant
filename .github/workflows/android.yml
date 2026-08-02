@@ -26,11 +26,20 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Build App & Capacitor Sync
+      - name: Build Web App & Setup Capacitor
         run: |
           pnpm run build || true
-          pnpm --filter ./apps/* exec cap add android || pnpm --filter . exec cap add android || true
-          pnpm --filter ./apps/* exec cap sync android || pnpm --filter . exec cap sync android || true
+          
+          # App directory auto-detect (apps/app ya direct apps/ folder)
+          APP_DIR=$(find apps -maxdepth 2 -name "capacitor.config.*" -exec dirname {} \;)
+          if [ -z "$APP_DIR" ]; then
+            APP_DIR="."
+          fi
+          echo "Targeting app directory: $APP_DIR"
+          
+          cd "$APP_DIR"
+          npx cap add android || true
+          npx cap sync android || true
 
       - name: Setup Java JDK
         uses: actions/setup-java@v4

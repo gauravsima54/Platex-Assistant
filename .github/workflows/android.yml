@@ -63,14 +63,16 @@ jobs:
 
       - name: Build Android APK
         run: |
-          ANDROID_DIR=$(find . -maxdepth 4 -type d -name "android" | head -n 1)
-          if [ -n "$ANDROID_DIR" ]; then
+          # Unlimited depth search for android directory containing gradlew file
+          GRADLE_FILE=$(find . -name "gradlew" | head -n 1)
+          if [ -n "$GRADLE_FILE" ]; then
+            ANDROID_DIR=$(dirname "$GRADLE_FILE")
             echo "Found android project at: $ANDROID_DIR"
             cd "$ANDROID_DIR"
             chmod +x gradlew
             ./gradlew assembleDebug
           else
-            echo "Error: Android directory still not found!"
+            echo "Error: gradlew file not found anywhere!"
             exit 1
           fi
 
@@ -79,3 +81,4 @@ jobs:
         with:
           name: Platex-AI-APK
           path: "**/app-debug.apk"
+          

@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Platex AI"
+description = "A premium AI assistant chat app with a strict black-and-white minimalist design. Supports hybrid online/offline AI routing — scrapes DuckDuckGo for live data when online, falls back to a local LLM interface when offline. Features a dynamic persona/mood system and a mobile-first chat interface."
+version = "1.0.0"
+id = "artifacts/platex-ai"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23313
+
+[services.development]
+run = "pnpm --filter @workspace/platex-ai run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/platex-ai", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/platex-ai/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23313"
+BASE_PATH = "/"

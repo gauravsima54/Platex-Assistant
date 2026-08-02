@@ -3,13 +3,24 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Platex AI API — hybrid local/online AI assistant
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: chat
+    description: Chat and messaging
+  - name: conversations
+    description: Conversation management
+  - name: personas
+    description: AI persona system
+  - name: search
+    description: Live web search tool
+  - name: connectivity
+    description: Network connectivity status
+
 paths:
   /healthz:
     get:
@@ -24,13 +35,391 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /connectivity:
+    get:
+      operationId: getConnectivity
+      tags: [connectivity]
+      summary: Check network connectivity
+      description: Returns whether the server has internet access and which mode (online/offline) is active
+      responses:
+        "200":
+          description: Connectivity status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectivityStatus"
+
+  /personas:
+    get:
+      operationId: getPersonas
+      tags: [personas]
+      summary: List available AI personas
+      description: Returns all available AI personas/moods with their descriptions and system prompts
+      responses:
+        "200":
+          description: List of personas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Persona"
+
+  /conversations:
+    get:
+      operationId: getConversations
+      tags: [conversations]
+      summary: List conversations
+      description: Returns all conversations ordered by most recently updated
+      responses:
+        "200":
+          description: List of conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Conversation"
+    post:
+      operationId: createConversation
+      tags: [conversations]
+      summary: Create a new conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationInput"
+      responses:
+        "201":
+          description: Created conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+
+  /conversations/{id}:
+    get:
+      operationId: getConversation
+      tags: [conversations]
+      summary: Get a conversation with its messages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: number
+      responses:
+        "200":
+          description: Conversation with messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationDetail"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteConversation
+      tags: [conversations]
+      summary: Delete a conversation and its messages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: number
+      responses:
+        "204":
+          description: Deleted successfully
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /conversations/{id}/messages:
+    get:
+      operationId: getMessages
+      tags: [chat]
+      summary: Get all messages in a conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: number
+      responses:
+        "200":
+          description: List of messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+
+  /chat:
+    post:
+      operationId: sendMessage
+      tags: [chat]
+      summary: Send a message and get an AI response
+      description: Sends a user message. If online, may inject live search results into the prompt. Returns the AI response and metadata about the mode used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatInput"
+      responses:
+        "200":
+          description: AI response with metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatResponse"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /search:
+    post:
+      operationId: liveSearch
+      tags: [search]
+      summary: Search DuckDuckGo for live data
+      description: Performs a DuckDuckGo search and returns structured results to inject into AI prompts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchInput"
+      responses:
+        "200":
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+        "503":
+          description: Offline or search unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /stats:
+    get:
+      operationId: getStats
+      tags: [chat]
+      summary: Get usage statistics summary
+      description: Returns total messages, conversations, and mode breakdown (online vs offline)
+      responses:
+        "200":
+          description: Usage stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stats"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    ConnectivityStatus:
+      type: object
+      required: [online, mode, checkedAt]
+      properties:
+        online:
+          type: boolean
+        mode:
+          type: string
+          enum: [online, offline]
+        checkedAt:
+          type: string
+
+    Persona:
+      type: object
+      required: [id, name, description, mood, systemPrompt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        mood:
+          type: string
+          enum: [energetic, uncensored, fantasy, supportive, professional, creative]
+        systemPrompt:
+          type: string
+        isDefault:
+          type: boolean
+
+    Conversation:
+      type: object
+      required: [id, title, personaId, createdAt, updatedAt, messageCount]
+      properties:
+        id:
+          type: number
+        title:
+          type: string
+        personaId:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        messageCount:
+          type: number
+        lastMessage:
+          type: ["string", "null"]
+
+    ConversationDetail:
+      type: object
+      required: [id, title, personaId, createdAt, updatedAt, messages]
+      properties:
+        id:
+          type: number
+        title:
+          type: string
+        personaId:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+
+    ConversationInput:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+        personaId:
+          type: string
+
+    Message:
+      type: object
+      required: [id, conversationId, role, content, mode, createdAt]
+      properties:
+        id:
+          type: number
+        conversationId:
+          type: number
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        mode:
+          type: string
+          enum: [online, offline, system]
+        searchUsed:
+          type: boolean
+        createdAt:
+          type: string
+
+    ChatInput:
+      type: object
+      required: [content, conversationId]
+      properties:
+        content:
+          type: string
+          minLength: 1
+        conversationId:
+          type: number
+        personaId:
+          type: string
+        forceOffline:
+          type: boolean
+
+    ChatResponse:
+      type: object
+      required: [message, mode, searchUsed]
+      properties:
+        message:
+          $ref: "#/components/schemas/Message"
+        mode:
+          type: string
+          enum: [online, offline]
+        searchUsed:
+          type: boolean
+        searchQuery:
+          type: ["string", "null"]
+        searchSnippet:
+          type: ["string", "null"]
+
+    SearchInput:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+        maxResults:
+          type: number
+
+    SearchResult:
+      type: object
+      required: [query, results, fetchedAt]
+      properties:
+        query:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResultItem"
+        fetchedAt:
+          type: string
+
+    SearchResultItem:
+      type: object
+      required: [title, snippet, url]
+      properties:
+        title:
+          type: string
+        snippet:
+          type: string
+        url:
+          type: string
+
+    Stats:
+      type: object
+      required: [totalConversations, totalMessages, onlineMessages, offlineMessages, searchesPerformed]
+      properties:
+        totalConversations:
+          type: number
+        totalMessages:
+          type: number
+        onlineMessages:
+          type: number
+        offlineMessages:
+          type: number
+        searchesPerformed:
+          type: number
